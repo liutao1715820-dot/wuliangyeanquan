@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>苹果企业兑换码分发平台</title>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <style>
+        /* Apple官方简约配色 */
+        :root {
+            --apple-blue: #0071E3;
+            --apple-blue-hover: #0077ED;
+            --apple-bg: #F5F5F7;
+            --apple-card: #ffffff;
+            --apple-gray: #E8E8ED;
+            --apple-text-main: #1D1D1F;
+            --apple-text-sub: #86868B;
+            --apple-green: #34C759;
+            --apple-red: #FF3B30;
+            --apple-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
+        }
+        * {margin: 0;padding: 0;box-sizing: border-box;}
+        body {background: var(--apple-bg);font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;color: var(--apple-text-main);}
+        /* 导航栏 */
+        .navbar {background: var(--apple-blue);box-shadow: var(--apple-shadow);padding: 1rem 0;}
+        .navbar-brand {color: white;font-weight: 600;font-size: 1.25rem;}
+        .nav-link {color: rgba(255,255,0.85);border-radius: 8px;padding: 0.5rem 1rem;}
+        .nav-link.active, .nav-link:hover {background: rgba(255,255,0.15);color: #fff;}
+        /* 页面容器 */
+        .page {display: none;padding: 2rem 0;}
+        .page.active {display: block;}
+        /* 统计卡片 */
+        .stat-card {border-radius: 14;padding: 1.5rem;color:#fff;box-shadow: var(--apple-shadow);}
+        .total-card {background: var(--apple-blue);}
+        .used-card {background: #5856D6;}
+        .surplus-card {background: var(--apple-green);}
+        .stat-number {font-size: 2.6rem;font-weight: 600;margin-top: 0.4rem;}
+        /* 卡片通用 */
+        .card {background: var(--apple-card);border:none;border-radius:14;box-shadow: var(--apple-shadow);}
+        .card-header {background: var(--apple-blue);color:#fff;border-radius:14px 14px 0 0;font-weight:500;}
+        .card-body {padding: 1.5rem;}
+        /* 按钮样式 */
+        .btn-primary {background: var(--apple-blue);border:none;}
+        .btn-primary:hover {background: var(--apple-blue-hover);}
+        .btn-success {background: var(--apple-green);border:none;color:#fff;}
+        .btn-warning {background: #FF9500;border:none;color:#fff;}
+        .form-control {border:1px solid var(--apple-gray);border-radius:10;padding:0.75rem;}
+        .form-control:focus {box-shadow: 0 0 0 3px rgba(0,113,227,0.15);border-color:var(--apple-blue);}
+        textarea.form-control {min-height:160px;}
+        .code-item {border-left:4px solid var(--apple-green);background:#F0FFF4;padding:1rem;border-radius:10;margin-bottom:0.8rem;}
+        .code-item.used {border-left:4px solid var(--apple-red);background:#FFF3F3;opacity:0.85;}
+    </style>
+</head>
+<body>
+<nav class="navbar">
+    <div class="container">
+        <div class="d-flex align-items-center justify-content-between">
+            <div class="navbar-brand">苹果企业兑换码分发平台</div>
+            <div class="nav d-flex gap-2">
+                <a class="nav-link active" href="#" data-page="distribute">兑换码领取页</a>
+                <a class="nav-link" href="#" data-page="admin">管理员后台</a>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<div class="container">
+    <!-- 员工分发页面（仅账号，无密码） -->
+    <div id="distribute-page" class="page active">
+        <div class="row justify-content-center">
+            <div class="col-md-6 col-lg-4">
+                <div class="card">
+                    <div class="card-header text-center py-3">
+                        兑换码领取
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted text-center mb-4">请填写平台账号领取兑换码</p>
+                        <div class="mb-4">
+                            <label class="form-label">平台账号 <span class="text-danger">*</span></label>
+                            <input type="text" id="distribute-account" class="form-control" placeholder="输入操作账号">
+                        </div>
+                        <button onclick="claimCode()" class="btn btn-primary w-100 mb-3">领取1个未使用兑换码</button>
+                        <div id="claim-result" class="mt-4 d-none">
+                            <div class="alert alert-success">
+                                <h5 class="text-dark">领取成功</h5>
+                                <p><strong>兑换码：</strong><span id="claimed-code"></span></p>
+                                <p><strong>兑换链接：</strong><a id="claimed-link" target="_blank"></a></p>
+                                <button onclick="copyLink()" class="btn btn-warning w-100">一键复制完整链接</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 管理员后台页面 -->
+    <div id="admin-page" class="page">
+        <div class="row mb-4 g-3">
+            <div class="col-md-4"><div class="stat-card total-card"><h5>全部兑换码</h5><div class="stat-number" id="total-count">0</div></div></div>
+            <div class="col-md-4"><div class="stat-card used-card"><h5>已分发兑换码</h5><div class="stat-number" id="used-count">0</div></div></div>
+            <div class="col-md-4"><div class="stat-card surplus-card"><h5>剩余可分发</h5><div class="stat-number" id="surplus-count">0</div></div></div>
+        </div>
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <div class="card mb-4">
+                    <div class="card-header py-3">批量导入兑换链接</div>
+                    <div class="card-body">
+                        <p class="text-muted small">每行一条App Store兑换链接，自动提取兑换码<br>示例：https://apps.apple.com/redeem?code=46LHLM7EYLLP</p>
+                        <textarea id="codeTextarea" class="form-control mb-3" placeholder="批量粘贴兑换链接..."></textarea>
+                        <button onclick="importFromText()" class="btn btn-primary w-100">解析导入链接</button>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header py-3">数据导出</div>
+                    <div class="card-body">
+                        <button onclick="exportSurplus()" class="btn btn-warning w-100 mb-2">导出剩余兑换码Excel</button>
+                        <button onclick="exportAllRecords()" class="btn btn-outline-secondary w-100">导出全部分发记录</button>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-7">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center py-3">
+                        兑换码列表
+                        <div class="d-flex gap-2">
+                            <button onclick="refreshData()" class="btn btn-sm btn-light">刷新</button>
+                            <button onclick="clearAllData()" class="btn btn-sm btn-danger">清空数据</button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div id="code-list" style="max-height: 500px;overflow-y:auto;">
+                            <div class="text-center text-muted py-5">暂无兑换码，请导入链接</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'apple_code_data';
+let codeList = [];
+let tempLink = '';
+
+window.onload = function(){
+    const cache = localStorage.getItem(STORAGE_KEY);
+    if(cache) codeList = JSON.parse(cache);
+    refreshData();
+    bindNav();
+}
+
+// 导航切换函数（已修复BUG）
+function bindNav(){
+    document.querySelectorAll('.nav-link').forEach(link=>{
+        link.onclick = function(e){
+            e.preventDefault();
+            const target = this.dataset.page;
+            document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+            document.getElementById(target + '-page').classList.add('active');
+            document.querySelectorAll('.nav-link').forEach(l=>l.classList.remove('active'));
+            this.classList.add('active');
+        }
+    })
+}
+
+function saveData(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(codeList));
+}
+
+function refreshData(){
+    const total = codeList.length;
+    const used = codeList.filter(i=>i.used).length;
+    const surplus = total - used;
+    document.getElementById('total-count').innerText = total;
+    document.getElementById('used-count').innerText = used;
+    document.getElementById('surplus-count').innerText = surplus;
+    renderList();
+}
+
+function renderList(){
+    const box = document.getElementById('code-list');
+    if(codeList.length === 0){
+        box.innerHTML = '<div class="text-center text-muted py-5">暂无兑换码，请粘贴链接导入</div>';
+        return;
+    }
+    let html = '';
+    codeList.slice(0,100).forEach(item=>{
+        const cls = item.used ? 'used' : '';
+        const log = item.used ? `<small class="text-danger">领取账号：${item.account} | ${item.claimTime}</small>` : '';
+        html += `<div class="code-item ${cls}">
+<div><strong>兑换码：</strong>${item.code}</div>
+<div><strong>链接：</strong><a href="${item.link}" target="_blank">${item.link}</a></div>
+<div><strong>状态：</strong>${item.used?'已分发':'未分发'}</div>${log}
+</div>`;
+    })
+    if(codeList.length>100) html += `<div class="text-center py-2 text-muted">仅展示前100条</div>`;
+    box.innerHTML = html;
+}
+
+// 文本导入链接
+function importFromText(){
+    const text = document.getElementById('codeTextarea').value.trim();
+    if(!text){alert('请粘贴兑换链接');return;}
+    const lines = text.split(/\r?\n/);
+    let add = 0;
+    lines.forEach(line=>{
+        const link = line.trim();
+        if(!link || !link.includes('code=')) return;
+        const match = link.match(/code=([A-Z0-9]+)/);
+        if(!match) return;
+        const code = match[1];
+        if(!codeList.find(x=>x.code === code)){
+            codeList.push({code,link,used:false,account:'',claimTime:''});
+            add++;
+        }
+    })
+    saveData();
+    refreshData();
+    document.getElementById('codeTextarea').value = '';
+    alert(`成功导入${add}条兑换码`);
+}
+
+// 领取逻辑（仅账号，无需密码）
+function claimCode(){
+    const acc = document.getElementById('distribute-account').value.trim();
+    if(!acc){
+        alert('请填写平台账号');
+        return;
+    }
+    const free = codeList.find(x=>!x.used);
+    if(!free){alert('暂无剩余兑换码');return;}
+    free.used = true;
+    free.account = acc;
+    free.claimTime = new Date().toLocaleString();
+    saveData();
+    refreshData();
+    tempLink = free.link;
+    document.getElementById('claimed-code').innerText = free.code;
+    document.getElementById('claimed-link').innerText = tempLink;
+    document.getElementById('claimed-link').href = tempLink;
+    document.getElementById('claim-result').classList.remove('d-none');
+    document.getElementById('distribute-account').value = '';
+}
+
+// 复制链接
+function copyLink(){
+    navigator.clipboard.writeText(tempLink).then(()=>alert('链接复制成功'));
+}
+
+// 导出剩余兑换码
+function exportSurplus(){
+    const arr = codeList.filter(x=>!x.used);
+    if(arr.length===0){alert('无剩余兑换码');return;}
+    const sheet = arr.map(i=>({兑换码:i.code,兑换链接:i.link}));
+    const ws = XLSX.utils.json_to_sheet(sheet);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb);
+    XLSX.writeFile(wb, '剩余兑换码.xlsx');
+}
+
+// 导出领取记录
+function exportAllRecords(){
+    const arr = codeList.filter(x=>x.used);
+    if(arr.length===0){alert('暂无领取记录');return;}
+    const sheet = arr.map(i=>({
+        兑换码:i.code,兑换链接:i.link,领取账号:i.account,领取时间:i.claimTime
+    }));
+    const ws = XLSX.utils.json_to_sheet(sheet);
+    const wb = XLSX.utils.book_new();
+    XLSX.writeFile(wb, '兑换领取记录.xlsx');
+}
+
+// 清空数据
+function clearAllData(){
+    if(confirm('确定清空全部数据，不可恢复？')){
+        codeList = [];
+        saveData();
+        refreshData();
+    }
+}
+</script>
+</body>
+</html>
